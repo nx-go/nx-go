@@ -34,7 +34,7 @@ describe('findGlobProjects', () => {
     ]);
     expect(mockedGlobWithWorkspaceContext).toHaveBeenCalledWith(
       '/workspace',
-      ['**/*.go', '**/go.mod'],
+      ['**/*.go', '**/go.mod', '**/project.json'],
       [
         '**/vendor/**',
         '**/testdata/**',
@@ -86,6 +86,28 @@ describe('findGlobProjects', () => {
       { root: 'libs/a', packages: ['.', './internal/...'] },
       { root: '.', packages: [] },
     ]);
+  });
+
+  it('should keep packages of explicit nested projects out of their parent', async () => {
+    mockFiles(
+      'libs/a/a.go',
+      'libs/a/internal/internal.go',
+      'libs/a/sub/project.json',
+      'libs/a/sub/sub.go',
+    );
+
+    await expect(findGlobProjects('/workspace', ['libs/*'])).resolves.toEqual([
+      { root: 'libs/a', packages: ['.', './internal/...'] },
+      { root: '.', packages: [] },
+    ]);
+  });
+
+  it('should ignore Go files whose names start with an underscore or dot', async () => {
+    mockFiles('libs/a/_ignored.go', 'libs/a/.ignored.go', 'libs/a/sub/sub.go');
+
+    await expect(
+      findGlobProjects('/workspace', ['libs/*', 'libs/*/sub']),
+    ).resolves.toEqual([{ root: 'libs/a/sub' }, { root: '.', packages: [] }]);
   });
 
   it('should leave packages outside of the patterns to the module', async () => {

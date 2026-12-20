@@ -38,7 +38,18 @@ interface DirectoryResult {
   packages: string[];
   /** Projects found in the directory and its sub directories, nested ones first. */
   projects: GlobProject[];
+  /** Whether this directory or one of its sub directories is a project boundary. */
+  hasProjectBoundary: boolean;
 }
+
+const isGoSourceFile = (file: string): boolean => {
+  const basename = posix.basename(file);
+  return (
+    file.endsWith('.go') &&
+    !basename.startsWith('_') &&
+    !basename.startsWith('.')
+  );
+};
 
 /**
  * Builds the directory tree from Go files, leaving out nested modules.
@@ -64,7 +75,7 @@ const buildDirectoryTree = (files: string[]): DirectoryTree => {
     tree.children.get(parent)?.add(directory);
   };
 
-  for (const file of files.filter((file) => file.endsWith('.go'))) {
+  for (const file of files.filter(isGoSourceFile)) {
     const directory = posix.dirname(file);
     const isInNestedModule = nestedModules.some(
       (module) => directory === module || directory.startsWith(`${module}/`),
@@ -89,16 +100,24 @@ const collectProjects = (
   directory: string,
   tree: DirectoryTree,
   projectDirectories: Set<string>,
+  explicitProjectDirectories: Set<string>,
 ): DirectoryResult => {
   const packages = tree.goDirectories.has(directory) ? ['.'] : [];
   const projects: GlobProject[] = [];
+  let hasNestedProjectBoundaries = false;
 
   for (const child of [...(tree.children.get(directory) ?? [])].sort()) {
     const name = posix.basename(child);
-    const result = collectProjects(child, tree, projectDirectories);
+    const result = collectProjects(
+      child,
+      tree,
+      projectDirectories,
+      explicitProjectDirectories,
+    );
     projects.push(...result.projects);
 
-    if (result.projects.length > 0) {
+    if (result.hasProjectBoundary) {
+      hasNestedProjectBoundaries = true;
       // The sub directory is not entirely ours, so its packages are listed one by one
       packages.push(
         ...result.packages.map((path) =>
@@ -113,18 +132,25 @@ const collectProjects = (
   const isProject =
     directory === '.' ||
     (packages.length > 0 && projectDirectories.has(directory));
-  if (!isProject) {
-    return { packages, projects };
+  const isProjectBoundary =
+    isProject || explicitProjectDirectories.has(directory);
+  if (!isProjectBoundary) {
+    return {
+      packages,
+      projects,
+      hasProjectBoundary: hasNestedProjectBoundaries,
+    };
   }
 
-  const hasNestedProjects = projects.length > 0;
-  projects.push({
-    root: directory,
-    ...(hasNestedProjects && { packages }),
-  });
+  if (isProject) {
+    projects.push({
+      root: directory,
+      ...(hasNestedProjectBoundaries && { packages }),
+    });
+  }
 
   // Everything below a project belongs to it
-  return { packages: [], projects };
+  return { packages: [], projects, hasProjectBoundary: true };
 };
 
 /**
@@ -141,7 +167,7 @@ export const findGlobProjects = async (
 ): Promise<GlobProject[]> => {
   const files = await globWithWorkspaceContext(
     workspaceRoot,
-    ['**/*.go', `**/${GO_MOD_FILE}`],
+    ['**/*.go', `**/${GO_MOD_FILE}`, '**/project.json'],
     IGNORED_DIRECTORIES,
   );
   const tree = buildDirectoryTree(files);
@@ -153,6 +179,17 @@ export const findGlobProjects = async (
       patterns,
     ).map(({ file }) => file),
   );
+  const explicitProjectDirectories = new Set(
+    files
+      .filter((file) => posix.basename(file) === 'project.json')
+      .map((file) => posix.dirname(file))
+      .filter((directory) => tree.children.has(directory)),
+  );
 
-  return collectProjects('.', tree, projectDirectories).projects;
+  return collectProjects(
+    '.',
+    tree,
+    projectDirectories,
+    explicitProjectDirectories,
+  ).projects;
 };
