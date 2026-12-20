@@ -30,6 +30,23 @@ Here is an example:
 
 - (string): Common Go module path prefix (e.g. `github.com/org/repo`) used when generating `go.mod` files for new libraries/applications in a Go workspace. If not set, nx-go tries to auto-detect it from sibling projects' existing `go.mod` files.
 
+### projectGlobs
+
+- (array, experimental): Directories to turn into projects when a single `go.mod` is at the workspace root. Matching directories with Go files become projects named after their paths. Defaults to no patterns, so only `go.mod` files create projects. **This option may change or be removed**.
+
+```json
+{
+  "plugin": "@nx-go/nx-go",
+  "options": { "projectGlobs": ["apps/*", "libs/*"] }
+}
+```
+
+This creates `apps/api` and `libs/shared` projects. Imports between them become graph dependencies. Use `["**"]` for one project per Go package.
+
+Nested projects are supported, but projects sharing the workspace-root `go.mod` have no `tidy` target. Go files outside matching patterns belong to no project, unless the workspace root is a project.
+
+Ignored directories include `vendor`, `testdata`, `node_modules`, directories starting with `.` or `_`, and nested modules. Nested `go.mod` files create projects normally.
+
 ### buildTargetName
 
 - (string): Custom target name for the build target. Default is `build`.
