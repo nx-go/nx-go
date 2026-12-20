@@ -1,14 +1,15 @@
 import {
   createNodesFromFiles,
+  ProjectConfiguration,
+  type CreateNodes,
   type CreateNodesContext,
   type CreateNodesResult,
   type CreateNodesResultArray,
-  type CreateNodes,
   type ProjectType,
 } from '@nx/devkit';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { GO_MOD_FILE } from '../constants';
+import { GO_MOD_FILE, NX_PLUGIN_NAME } from '../constants';
 import type { NxGoPluginNodeOptions, NxGoPluginOptions } from '../type';
 import { shouldCreateAirTarget, shouldUseReviveLinter } from '../utils';
 import {
@@ -44,6 +45,24 @@ const normalizeOptions = (
   tidyTargetName: options.tidyTargetName ?? 'tidy',
   generateTargetName: options.generateTargetName ?? 'generate',
 });
+
+export const generateReleaseConfiguration = (
+  isApplication: boolean,
+): { release: ProjectConfiguration['release'] } | undefined => {
+  if (isApplication) {
+    return undefined;
+  }
+
+  return {
+    release: {
+      version: {
+        versionActions: `${NX_PLUGIN_NAME}/src/release/version-actions`,
+        // For Go modules, Git tags are the release source of truth.
+        currentVersionResolver: 'git-tag',
+      },
+    },
+  };
+};
 
 const createNodesInternal = async (
   configFilePath: string,
@@ -81,6 +100,8 @@ const createNodesInternal = async (
     revive: shouldUseReviveLinter(context.workspaceRoot, projectRoot),
   };
 
+  const releaseConfiguration = generateReleaseConfiguration(isApplication);
+
   return {
     projects: {
       [projectRoot]: {
@@ -88,6 +109,7 @@ const createNodesInternal = async (
         name: projectName,
         projectType,
         targets: generateTargets(options, isApplication, detectedTools),
+        ...releaseConfiguration,
       },
     },
   };

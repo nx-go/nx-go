@@ -31,7 +31,7 @@ export interface DetectedTools {
 export const generateTargets = (
   options: NxGoPluginNodeOptions,
   isApplication: boolean,
-  detectedTools: DetectedTools = {}
+  detectedTools: DetectedTools = {},
 ): Record<string, TargetConfiguration> => {
   const targets: Record<string, TargetConfiguration> = {};
 
@@ -142,6 +142,16 @@ export const generateTargets = (
       },
     },
   };
+
+  if (!isApplication) {
+    targets['nx-release-publish'] = {
+      executor: `${NX_PLUGIN_NAME}:release-publish`,
+      metadata: {
+        technologies: ['go'],
+        description: 'Runs the Go project release implementation',
+      },
+    };
+  }
 
   return targets;
 };

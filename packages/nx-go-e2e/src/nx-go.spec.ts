@@ -123,6 +123,9 @@ describe('nx-go', () => {
         generate: expect.objectContaining({
           executor: '@nx-go/nx-go:generate',
         }),
+        'nx-release-publish': expect.objectContaining({
+          executor: '@nx-go/nx-go:release-publish',
+        }),
       });
     });
 
