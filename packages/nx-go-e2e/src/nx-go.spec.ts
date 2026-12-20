@@ -1,7 +1,6 @@
 import {
   checkFilesExist,
   cleanup,
-  ensureNxProject,
   readFile,
   readJson,
   renameFile,
@@ -10,12 +9,13 @@ import {
   uniq,
   updateFile,
 } from '@nx/plugin/testing';
+import { setupNxGoWorkspace } from './setup-nx-go-workspace';
 
 describe('nx-go', () => {
   const appName = uniq('app');
   const libName = uniq('lib');
 
-  beforeAll(() => ensureNxProject('@nx-go/nx-go', 'dist/packages/nx-go'));
+  beforeAll(() => setupNxGoWorkspace());
   afterAll(() => cleanup());
 
   it('should initialize the workspace', async () => {
@@ -45,7 +45,7 @@ describe('nx-go', () => {
     expect(() => checkFilesExist(`${libName}/go.mod`)).not.toThrow();
     expect(readFile(`${libName}/go.mod`)).toContain(`module ${libName}`);
     expect(readFile(`go.work`)).toContain(
-      `use (\n\t./${appName}\n\t./${libName}\n)`
+      `use (\n\t./${appName}\n\t./${libName}\n)`,
     );
 
     const projectConfig = readJson(`${libName}/project.json`);
@@ -70,7 +70,7 @@ describe('nx-go', () => {
           return prefix
             ? { plugin: pluginName, options: { modulePrefix: prefix } }
             : pluginName;
-        }
+        },
       );
       updateFile('nx.json', JSON.stringify(nxJson, null, 2));
     };
@@ -82,11 +82,11 @@ describe('nx-go', () => {
       setModulePrefixOption(modulePrefix);
 
       await runNxCommandAsync(
-        `generate @nx-go/nx-go:library ${prefixedLibName}`
+        `generate @nx-go/nx-go:library ${prefixedLibName}`,
       );
 
       expect(readFile(`${prefixedLibName}/go.mod`)).toContain(
-        `module ${modulePrefix}/${prefixedLibName}`
+        `module ${modulePrefix}/${prefixedLibName}`,
       );
     });
   });
@@ -131,18 +131,18 @@ describe('nx-go', () => {
 
       // Create a new application
       await runNxCommandAsync(
-        `generate @nx-go/nx-go:application ${noConfigApp}`
+        `generate @nx-go/nx-go:application ${noConfigApp}`,
       );
 
       // Rename the project.json file to test pure inference capability
       renameFile(
         `${noConfigApp}/project.json`,
-        `${noConfigApp}/project.jsonbak`
+        `${noConfigApp}/project.jsonbak`,
       );
 
       // Verify that nx show project still works without project.json
       const showResult = await runNxCommandAsync(
-        `show project ${noConfigApp} --json`
+        `show project ${noConfigApp} --json`,
       );
       const projectDetails = JSON.parse(showResult.stdout);
 
@@ -166,7 +166,7 @@ describe('nx-go', () => {
 
       // Verify that it creates a Nx project from the go.mod file at the workspace root
       const result = await runNxCommandAsync(
-        `show project @proj/source --json`
+        `show project @proj/source --json`,
       );
       expect(result.stdout).toBeDefined();
 
@@ -189,7 +189,7 @@ describe('nx-go', () => {
     it('should build the application', async () => {
       const result = await runNxCommandAsync(`build ${appName}`);
       expect(result.stdout).toContain(
-        `Executing command: go build -o ../dist/${appName}${ext} .`
+        `Executing command: go build -o ../dist/${appName}${ext} .`,
       );
       expect(() => checkFilesExist(`dist/${appName}${ext}`)).not.toThrow();
     });
@@ -199,7 +199,7 @@ describe('nx-go', () => {
         cwd: tmpProjPath(appName),
       });
       expect(result.stdout).toContain(
-        `Executing command: go build -o ../dist/${appName}${ext} .`
+        `Executing command: go build -o ../dist/${appName}${ext} .`,
       );
       expect(() => checkFilesExist(`dist/${appName}${ext}`)).not.toThrow();
     });
@@ -220,7 +220,7 @@ describe('nx-go', () => {
 
       const result = await runNxCommandAsync(`build ${appName}`);
       expect(result.stdout).toContain(
-        `Executing command: go build -o ../dist/${appName}${ext} main.go`
+        `Executing command: go build -o ../dist/${appName}${ext} main.go`,
       );
       expect(() => checkFilesExist(`dist/${appName}${ext}`)).not.toThrow();
     });
@@ -241,7 +241,7 @@ describe('nx-go', () => {
 
     it('should use a custom linter', async () => {
       const result = await runNxCommandAsync(
-        `lint ${appName} --linter="go vet"`
+        `lint ${appName} --linter="go vet"`,
       );
       expect(result.stdout).toContain(`Executing command: go vet ./...`);
     });
@@ -307,7 +307,7 @@ describe('nx-go', () => {
   it('should test the application', async () => {
     const result = await runNxCommandAsync(`test ${appName} --cover --verbose`);
     expect(result.stdout).toContain(
-      `Executing command: go test -v -cover ./...`
+      `Executing command: go test -v -cover ./...`,
     );
   });
 
@@ -325,7 +325,7 @@ describe('nx-go', () => {
 
         func main() {
           fmt.Println(${libName}.${captilizedLibName}("${appName}"))
-        }`
+        }`,
       );
 
       await runNxCommandAsync('dep-graph --file=graph.json');
@@ -348,7 +348,7 @@ describe('nx-go', () => {
 
       updateFile(
         `${libName}/${libName}.go`,
-        (content) => `${content}\n// changed`
+        (content) => `${content}\n// changed`,
       );
 
       const result = await runNxCommandAsync(`build ${appName}`);
@@ -360,7 +360,7 @@ describe('nx-go', () => {
       await runNxCommandAsync(`generate @nx-go/nx-go:library ${dataimportLib}`);
 
       expect(() =>
-        checkFilesExist(`${dataimportLib}/${dataimportLib}.go`)
+        checkFilesExist(`${dataimportLib}/${dataimportLib}.go`),
       ).not.toThrow();
 
       const captilizedDataImportName =
@@ -376,7 +376,7 @@ describe('nx-go', () => {
 
         func ${captilizedDataImportName}() string {
           return ${libName}.${captilizedLibName}("${appName}")
-        }`
+        }`,
       );
 
       updateFile(
@@ -390,7 +390,7 @@ describe('nx-go', () => {
 
         func main() {
           fmt.Println(${dataimportLib}.${captilizedDataImportName}("${appName}"))
-        }`
+        }`,
       );
 
       await runNxCommandAsync('dep-graph --file=graph.json');
@@ -412,7 +412,7 @@ describe('nx-go', () => {
 
       // Create a new application
       await runNxCommandAsync(
-        `generate @nx-go/nx-go:application ${explicitApp}`
+        `generate @nx-go/nx-go:application ${explicitApp}`,
       );
 
       // Manually add explicit targets to project.json (simulating old-style configuration)
@@ -430,7 +430,7 @@ describe('nx-go', () => {
 
       // Run convert-to-inferred generator
       await runNxCommandAsync(
-        `generate @nx-go/nx-go:convert-to-inferred --project=${explicitApp}`
+        `generate @nx-go/nx-go:convert-to-inferred --project=${explicitApp}`,
       );
 
       // Verify explicit targets are removed from project.json
@@ -439,7 +439,7 @@ describe('nx-go', () => {
 
       // Verify targets are still available through inference
       const result = await runNxCommandAsync(
-        `show project ${explicitApp} --json`
+        `show project ${explicitApp} --json`,
       );
       const projectDetails = JSON.parse(result.stdout);
 

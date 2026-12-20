@@ -1,13 +1,9 @@
-import {
-  checkFilesExist,
-  cleanup,
-  ensureNxProject,
-  runNxCommand,
-} from '@nx/plugin/testing';
+import { checkFilesExist, cleanup, runNxCommand } from '@nx/plugin/testing';
+import { setupNxGoWorkspace } from './setup-nx-go-workspace';
 
 describe('nx-go: create workspace', () => {
   beforeAll(() => {
-    ensureNxProject('@nx-go/nx-go', 'dist/packages/nx-go');
+    setupNxGoWorkspace();
     runNxCommand('generate @nx-go/nx-go:init');
   });
   afterAll(() => cleanup());
