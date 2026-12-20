@@ -32,7 +32,7 @@ Here is an example:
 
 ### projectGlobs
 
-- (array): Glob patterns of the directories to turn into projects when a single `go.mod` file is located at the workspace root. Each matching directory with Go files becomes a project named after its path. Default is no pattern, projects are only created from `go.mod` files.
+- (array, experimental): Directories to turn into projects when a single `go.mod` is at the workspace root. Matching directories with Go files become projects named after their paths. Defaults to no patterns, so only `go.mod` files create projects. **This option may change or be removed**.
 
 ```json
 {
@@ -41,13 +41,11 @@ Here is an example:
 }
 ```
 
-With this configuration `apps/api` and `libs/shared` are two projects, and an import of `libs/shared` from `apps/api` is a dependency in the graph. Use `["**"]` to get one project per Go package.
+This creates `apps/api` and `libs/shared` projects. Imports between them become graph dependencies. Use `["**"]` for one project per Go package.
 
-A project can be located inside another one, for example `libs/shared` and `libs/shared/sub` with `["libs/*", "libs/*/sub"]`. The `test` and `lint` targets of the parent project then skip the packages of the nested one. These projects have no `tidy` target as they share the `go.mod` file of the workspace root.
+Nested projects are supported, but projects sharing the workspace-root `go.mod` have no `tidy` target. Go files outside matching patterns belong to no project, unless the workspace root is a project.
 
-Go files outside of the patterns are not part of any project, unless the workspace root is a project itself (with a `project.json` file).
-
-Directories named `vendor`, `testdata` or `node_modules`, the ones starting with `.` or `_` and the ones with their own `go.mod` file are not visited. A nested `go.mod` file still creates a project as usual.
+Ignored directories include `vendor`, `testdata`, `node_modules`, directories starting with `.` or `_`, and nested modules. Nested `go.mod` files create projects normally.
 
 ### buildTargetName
 

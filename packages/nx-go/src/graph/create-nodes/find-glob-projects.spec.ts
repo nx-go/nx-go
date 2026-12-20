@@ -1,118 +1,105 @@
-import { readdirSync, type Dirent } from 'node:fs';
+import { globWithWorkspaceContext } from '@nx/devkit/internal';
 import { findGlobProjects } from './find-glob-projects';
 
-jest.mock('node:fs');
+jest.mock('@nx/devkit/internal', () => ({
+  ...jest.requireActual('@nx/devkit/internal'),
+  globWithWorkspaceContext: jest.fn(),
+}));
 
-const mockedReaddirSync = jest.mocked(readdirSync);
-
-const file = (name: string) =>
-  ({ name, isFile: () => true, isDirectory: () => false }) as Dirent;
-const directory = (name: string) =>
-  ({ name, isFile: () => false, isDirectory: () => true }) as Dirent;
+const mockedGlobWithWorkspaceContext = jest.mocked(globWithWorkspaceContext);
 
 describe('findGlobProjects', () => {
-  const mockDirectories = (directories: Record<string, Dirent[]>) =>
-    mockedReaddirSync.mockImplementation(
-      ((path: string) => directories[path] ?? []) as never,
-    );
+  const mockFiles = (...files: string[]) =>
+    mockedGlobWithWorkspaceContext.mockResolvedValue(files);
 
   afterEach(() => jest.clearAllMocks());
 
-  it('should find directories matching a pattern', () => {
-    mockDirectories({
-      '/workspace': [file('go.mod'), directory('apps'), directory('libs')],
-      '/workspace/apps': [directory('api')],
-      '/workspace/apps/api': [file('main.go'), directory('internal')],
-      '/workspace/apps/api/internal': [file('internal.go')],
-      '/workspace/libs': [directory('a'), directory('b')],
-      '/workspace/libs/a': [file('a.go'), file('a_test.go')],
-      '/workspace/libs/b': [file('b.go')],
-    });
+  it('should find directories matching a pattern', async () => {
+    mockFiles(
+      'go.mod',
+      'apps/api/main.go',
+      'apps/api/internal/internal.go',
+      'libs/a/a.go',
+      'libs/a/a_test.go',
+      'libs/b/b.go',
+    );
 
-    expect(findGlobProjects('/workspace', ['apps/*', 'libs/*'])).toEqual([
+    await expect(
+      findGlobProjects('/workspace', ['apps/*', 'libs/*']),
+    ).resolves.toEqual([
       { root: 'apps/api' },
       { root: 'libs/a' },
       { root: 'libs/b' },
       { root: '.', packages: [] },
     ]);
+    expect(mockedGlobWithWorkspaceContext).toHaveBeenCalledWith(
+      '/workspace',
+      ['**/*.go', '**/go.mod'],
+      [
+        '**/vendor/**',
+        '**/testdata/**',
+        '**/node_modules/**',
+        '**/.*/**',
+        '**/_*/**',
+      ],
+    );
   });
 
-  it('should find a directory with Go files in sub directories only', () => {
-    mockDirectories({
-      '/workspace': [directory('apps')],
-      '/workspace/apps': [directory('api')],
-      '/workspace/apps/api': [directory('cmd')],
-      '/workspace/apps/api/cmd': [directory('api')],
-      '/workspace/apps/api/cmd/api': [file('main.go')],
-    });
+  it('should find a directory with Go files in sub directories only', async () => {
+    mockFiles('apps/api/cmd/api/main.go');
 
-    expect(findGlobProjects('/workspace', ['apps/*'])).toEqual([
+    await expect(findGlobProjects('/workspace', ['apps/*'])).resolves.toEqual([
       { root: 'apps/api' },
       { root: '.', packages: [] },
     ]);
   });
 
-  it('should ignore directories without Go files', () => {
-    mockDirectories({
-      '/workspace': [directory('libs')],
-      '/workspace/libs': [directory('a'), directory('docs')],
-      '/workspace/libs/a': [file('a.go')],
-      '/workspace/libs/docs': [file('README.md')],
-    });
+  it('should ignore directories without Go files', async () => {
+    mockFiles('libs/a/a.go');
 
-    expect(findGlobProjects('/workspace', ['libs/*'])).toEqual([
+    await expect(findGlobProjects('/workspace', ['libs/*'])).resolves.toEqual([
       { root: 'libs/a' },
       { root: '.', packages: [] },
     ]);
   });
 
-  it('should only return the module without matching directory', () => {
-    mockDirectories({
-      '/workspace': [file('root.go'), directory('libs')],
-      '/workspace/libs': [directory('a')],
-      '/workspace/libs/a': [file('a.go')],
-    });
+  it('should only return the module without matching directory', async () => {
+    mockFiles('root.go', 'libs/a/a.go');
 
-    expect(findGlobProjects('/workspace', ['apps/*'])).toEqual([{ root: '.' }]);
+    await expect(findGlobProjects('/workspace', ['apps/*'])).resolves.toEqual([
+      { root: '.' },
+    ]);
   });
 
-  it('should keep packages of nested projects out of their parent', () => {
-    mockDirectories({
-      '/workspace': [directory('libs')],
-      '/workspace/libs': [directory('a')],
-      '/workspace/libs/a': [
-        file('a.go'),
-        directory('internal'),
-        directory('sub'),
-      ],
-      '/workspace/libs/a/internal': [file('internal.go'), directory('db')],
-      '/workspace/libs/a/internal/db': [file('db.go')],
-      '/workspace/libs/a/sub': [file('sub.go')],
-    });
+  it('should keep packages of nested projects out of their parent', async () => {
+    mockFiles(
+      'libs/a/a.go',
+      'libs/a/internal/internal.go',
+      'libs/a/internal/db/db.go',
+      'libs/a/sub/sub.go',
+    );
 
-    expect(findGlobProjects('/workspace', ['libs/*', 'libs/*/sub'])).toEqual([
+    await expect(
+      findGlobProjects('/workspace', ['libs/*', 'libs/*/sub']),
+    ).resolves.toEqual([
       { root: 'libs/a/sub' },
       { root: 'libs/a', packages: ['.', './internal/...'] },
       { root: '.', packages: [] },
     ]);
   });
 
-  it('should leave packages outside of the patterns to the module', () => {
-    mockDirectories({
-      '/workspace': [file('root.go'), directory('libs'), directory('tools')],
-      '/workspace/libs': [directory('a')],
-      '/workspace/libs/a': [
-        file('a.go'),
-        directory('internal'),
-        directory('sub'),
-      ],
-      '/workspace/libs/a/internal': [file('internal.go')],
-      '/workspace/libs/a/sub': [file('sub.go')],
-      '/workspace/tools': [directory('gen')],
-      '/workspace/tools/gen': [file('main.go')],
-    });
+  it('should leave packages outside of the patterns to the module', async () => {
+    mockFiles(
+      'root.go',
+      'libs/a/a.go',
+      'libs/a/internal/internal.go',
+      'libs/a/sub/sub.go',
+      'tools/gen/main.go',
+    );
 
-    expect(findGlobProjects('/workspace', ['libs/*/sub'])).toEqual([
+    await expect(
+      findGlobProjects('/workspace', ['libs/*/sub']),
+    ).resolves.toEqual([
       { root: 'libs/a/sub' },
       {
         root: '.',
@@ -121,17 +108,10 @@ describe('findGlobProjects', () => {
     ]);
   });
 
-  it('should find one project per package', () => {
-    mockDirectories({
-      '/workspace': [directory('libs')],
-      '/workspace/libs': [directory('a')],
-      '/workspace/libs/a': [file('a.go'), directory('b')],
-      '/workspace/libs/a/b': [directory('c')],
-      '/workspace/libs/a/b/c': [file('c.go'), directory('d')],
-      '/workspace/libs/a/b/c/d': [file('d.go')],
-    });
+  it('should find one project per package', async () => {
+    mockFiles('libs/a/a.go', 'libs/a/b/c/c.go', 'libs/a/b/c/d/d.go');
 
-    expect(findGlobProjects('/workspace', ['**'])).toEqual([
+    await expect(findGlobProjects('/workspace', ['**'])).resolves.toEqual([
       { root: 'libs/a/b/c/d' },
       { root: 'libs/a/b/c', packages: ['.'] },
       { root: 'libs/a', packages: ['.'] },
@@ -139,33 +119,15 @@ describe('findGlobProjects', () => {
     ]);
   });
 
-  it.each`
-    name
-    ${'vendor'}
-    ${'testdata'}
-    ${'node_modules'}
-    ${'.git'}
-    ${'_tools'}
-  `('should ignore the $name directory', ({ name }) => {
-    mockDirectories({
-      '/workspace': [directory(name), directory('libs')],
-      [`/workspace/${name}`]: [file('ignored.go')],
-      '/workspace/libs': [file('libs.go')],
-    });
+  it('should not go into nested modules', async () => {
+    mockFiles(
+      'libs/libs.go',
+      'nested/go.mod',
+      'nested/nested.go',
+      'nested/sub/sub.go',
+    );
 
-    expect(findGlobProjects('/workspace', ['**'])).toEqual([
-      { root: 'libs' },
-      { root: '.', packages: [] },
-    ]);
-  });
-
-  it('should not go into nested modules', () => {
-    mockDirectories({
-      '/workspace': [directory('libs'), directory('nested')],
-      '/workspace/libs': [file('libs.go')],
-      '/workspace/nested': [file('go.mod'), file('nested.go')],
-    });
-    expect(findGlobProjects('/workspace', ['**'])).toEqual([
+    await expect(findGlobProjects('/workspace', ['**'])).resolves.toEqual([
       { root: 'libs' },
       { root: '.', packages: [] },
     ]);

@@ -20,6 +20,8 @@ export interface NxGoPluginOptions {
    *
    * Each matching directory with Go files becomes a project named after its path.
    * Default is no pattern, projects are only created from go.mod files.
+   *
+   * Experimental for now: This option may change or be removed.
    */
   projectGlobs?: string[];
   /**

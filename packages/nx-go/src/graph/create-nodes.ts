@@ -61,7 +61,7 @@ const createNodesInternal = async (
   // Glob patterns only apply to the Go module located at the workspace root
   const globProjects: GlobProject[] =
     moduleRoot === '.' && options.projectGlobs.length > 0
-      ? findGlobProjects(context.workspaceRoot, options.projectGlobs)
+      ? await findGlobProjects(context.workspaceRoot, options.projectGlobs)
       : [{ root: moduleRoot }];
 
   const projects: Record<string, ProjectConfiguration> = {};

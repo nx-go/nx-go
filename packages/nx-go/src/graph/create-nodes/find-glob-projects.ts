@@ -1,9 +1,18 @@
-import { minimatch } from 'minimatch';
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  filterUsingGlobPatterns,
+  globWithWorkspaceContext,
+} from '@nx/devkit/internal';
+import { posix } from 'node:path';
 import { GO_MOD_FILE } from '../../constants';
 
-const ignoredDirectories = ['vendor', 'testdata', 'node_modules'];
+/** Directories ignored by the Go tool. */
+const IGNORED_DIRECTORIES = [
+  '**/vendor/**',
+  '**/testdata/**',
+  '**/node_modules/**',
+  '**/.*/**',
+  '**/_*/**',
+];
 
 /**
  * A project found in the Go module located at the workspace root.
@@ -15,70 +24,135 @@ export interface GlobProject {
   packages?: string[];
 }
 
+/** Directories of the root module, the workspace root being ".". */
+interface DirectoryTree {
+  /** Direct sub directories of each directory. */
+  children: Map<string, Set<string>>;
+  /** Directories containing at least one Go file. */
+  goDirectories: Set<string>;
+}
+
+/** Outcome of the visit of a directory. */
+interface DirectoryResult {
+  /** Go packages left to the parent of the directory once projects are taken out. */
+  packages: string[];
+  /** Projects found in the directory and its sub directories, nested ones first. */
+  projects: GlobProject[];
+}
+
+/**
+ * Builds the directory tree from Go files, leaving out nested modules.
+ */
+const buildDirectoryTree = (files: string[]): DirectoryTree => {
+  const nestedModules = files
+    .filter((file) => posix.basename(file) === GO_MOD_FILE)
+    .map((file) => posix.dirname(file))
+    .filter((directory) => directory !== '.');
+
+  const tree: DirectoryTree = {
+    children: new Map([['.', new Set()]]),
+    goDirectories: new Set(),
+  };
+
+  const addDirectory = (directory: string): void => {
+    if (tree.children.has(directory)) {
+      return;
+    }
+    const parent = posix.dirname(directory);
+    tree.children.set(directory, new Set());
+    addDirectory(parent);
+    tree.children.get(parent)?.add(directory);
+  };
+
+  for (const file of files.filter((file) => file.endsWith('.go'))) {
+    const directory = posix.dirname(file);
+    const isInNestedModule = nestedModules.some(
+      (module) => directory === module || directory.startsWith(`${module}/`),
+    );
+    if (!isInNestedModule) {
+      addDirectory(directory);
+      tree.goDirectories.add(directory);
+    }
+  }
+  return tree;
+};
+
+/**
+ * Collects projects of a directory and its sub directories, depth first,
+ * so nested projects come before their parent.
+ *
+ * @param directory - The directory to visit
+ * @param tree - The directories of the module
+ * @param projectDirectories - The directories which may become projects
+ */
+const collectProjects = (
+  directory: string,
+  tree: DirectoryTree,
+  projectDirectories: Set<string>,
+): DirectoryResult => {
+  const packages = tree.goDirectories.has(directory) ? ['.'] : [];
+  const projects: GlobProject[] = [];
+
+  for (const child of [...(tree.children.get(directory) ?? [])].sort()) {
+    const name = posix.basename(child);
+    const result = collectProjects(child, tree, projectDirectories);
+    projects.push(...result.projects);
+
+    if (result.projects.length > 0) {
+      // The sub directory is not entirely ours, so its packages are listed one by one
+      packages.push(
+        ...result.packages.map((path) =>
+          path === '.' ? `./${name}` : `./${name}/${path.slice(2)}`,
+        ),
+      );
+    } else if (result.packages.length > 0) {
+      packages.push(`./${name}/...`);
+    }
+  }
+
+  const isProject =
+    directory === '.' ||
+    (packages.length > 0 && projectDirectories.has(directory));
+  if (!isProject) {
+    return { packages, projects };
+  }
+
+  const hasNestedProjects = projects.length > 0;
+  projects.push({
+    root: directory,
+    ...(hasNestedProjects && { packages }),
+  });
+
+  // Everything below a project belongs to it
+  return { packages: [], projects };
+};
+
 /**
  * Finds the directories of the root Go module that match one of the glob patterns
- * and contain Go files. Nested modules are not visited, as well as directories ignored by the Go tool.
+ * and contain Go files. Nested modules and directories ignored by the Go tool are skipped.
  *
  * @param workspaceRoot - The root directory of the workspace
  * @param patterns - The glob patterns, relative to the workspace root
  * @return GlobProject[] - The projects, nested ones first and the module itself last
  */
-export const findGlobProjects = (
+export const findGlobProjects = async (
   workspaceRoot: string,
   patterns: string[],
-): GlobProject[] => {
-  const projects: GlobProject[] = [];
+): Promise<GlobProject[]> => {
+  const files = await globWithWorkspaceContext(
+    workspaceRoot,
+    ['**/*.go', `**/${GO_MOD_FILE}`],
+    IGNORED_DIRECTORIES,
+  );
+  const tree = buildDirectoryTree(files);
 
-  const visit = (directory: string) => {
-    const entries = readdirSync(join(workspaceRoot, directory), {
-      withFileTypes: true,
-    });
-    const packages: string[] = [];
-    let hasNestedProjects = false;
+  const projectDirectories = new Set(
+    filterUsingGlobPatterns(
+      '.',
+      [...tree.children.keys()].map((file) => ({ file, hash: '' })),
+      patterns,
+    ).map(({ file }) => file),
+  );
 
-    if (
-      directory !== '.' &&
-      entries.some((entry) => entry.name === GO_MOD_FILE)
-    ) {
-      return { packages, hasNestedProjects };
-    }
-    if (entries.some((entry) => entry.isFile() && entry.name.endsWith('.go'))) {
-      packages.push('.');
-    }
-
-    for (const { name } of entries.filter((entry) => entry.isDirectory())) {
-      if (ignoredDirectories.includes(name) || /^[._]/.test(name)) {
-        continue;
-      }
-
-      const nested = visit(directory === '.' ? name : `${directory}/${name}`);
-      if (nested.hasNestedProjects) {
-        hasNestedProjects = true;
-        packages.push(
-          ...nested.packages.map((path) =>
-            path === '.' ? `./${name}` : `./${name}/${path.slice(2)}`,
-          ),
-        );
-      } else if (nested.packages.length > 0) {
-        packages.push(`./${name}/...`);
-      }
-    }
-
-    const isProject =
-      directory === '.' ||
-      (packages.length > 0 &&
-        patterns.some((pattern) => minimatch(directory, pattern)));
-    if (isProject) {
-      projects.push({
-        root: directory,
-        ...(hasNestedProjects ? { packages } : {}),
-      });
-    }
-    return isProject
-      ? { packages: [], hasNestedProjects: true }
-      : { packages, hasNestedProjects };
-  };
-
-  visit('.');
-  return projects;
+  return collectProjects('.', tree, projectDirectories).projects;
 };

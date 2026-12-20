@@ -193,7 +193,7 @@ describe('Create nodes', () => {
         mockedHasMainPackage.mockImplementation(
           (_, projectRoot) => projectRoot === 'apps/api',
         );
-        mockedFindGlobProjects.mockReturnValue([
+        mockedFindGlobProjects.mockResolvedValue([
           { root: '.', packages: [] },
           { root: 'apps/api' },
           { root: 'libs/a' },
@@ -247,7 +247,7 @@ describe('Create nodes', () => {
       });
 
       it('should only test and lint the packages of the project', async () => {
-        mockedFindGlobProjects.mockReturnValue([
+        mockedFindGlobProjects.mockResolvedValue([
           { root: 'libs/a/sub' },
           { root: 'libs/a', packages: ['.', './internal/...'] },
           { root: '.', packages: [] },
