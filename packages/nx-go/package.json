@@ -21,6 +21,9 @@
     "@nx/devkit": "^24.0.0",
     "tslib": "^2.9.1"
   },
+  "peerDependencies": {
+    "nx": "^24.0.0"
+  },
   "type": "commonjs",
   "main": "./src/index.js",
   "typings": "./src/index.d.ts",

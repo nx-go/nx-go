@@ -73,6 +73,7 @@ nx g infer-targets
 - `build`: [Build a Go project](./docs/executors/build.md)
 - `generate`: [Generate code using Go](./docs/executors/generate.md)
 - `lint`: [Format and lint a Go project](./docs/executors/lint.md)
+- `release-publish`: [Publish Go projects through Nx Release](./docs/executors/release-publish.md) (experimental)
 - `serve`: [Run a Go application](./docs/executors/serve.md)
 - `serve-air`: [Run a Go application with Air live reload](./docs/executors/serve-air.md)
 - `test`: [Run tests of a Go project](./docs/executors/test.md)

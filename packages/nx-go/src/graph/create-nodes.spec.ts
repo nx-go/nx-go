@@ -1,7 +1,10 @@
 import { CreateNodesContext } from '@nx/devkit';
 import { existsSync } from 'node:fs';
 import { shouldCreateAirTarget, shouldUseReviveLinter } from '../utils';
-import { createNodes } from './create-nodes';
+import {
+  createNodes,
+  generateReleaseConfiguration,
+} from './create-nodes';
 import { hasMainPackage } from './create-nodes/has-main-package';
 
 jest.mock('./create-nodes/has-main-package');
@@ -28,6 +31,23 @@ describe('Create nodes', () => {
     mockedShouldUseReviveLinter.mockReturnValue(false);
     // Default: project.json exists
     mockedExistsSync.mockReturnValue(true);
+  });
+
+  describe('release configuration', () => {
+    it('should generate git-tag release configuration for libraries', () => {
+      expect(generateReleaseConfiguration(false)).toEqual({
+        release: {
+          version: {
+            versionActions: '@nx-go/nx-go/src/release/version-actions',
+            currentVersionResolver: 'git-tag',
+          },
+        },
+      });
+    });
+
+    it('should not generate release configuration for applications', () => {
+      expect(generateReleaseConfiguration(true)).toBeUndefined();
+    });
   });
 
   it('should compute all go.mod files', () => {
@@ -123,6 +143,20 @@ describe('Create nodes', () => {
       expect(targets).toBeDefined();
       expect(targets!.build).toBeUndefined();
       expect(targets!.serve).toBeUndefined();
+      expect(result[0][1].projects?.['libs/utils'].release).toEqual({
+        version: {
+          versionActions: '@nx-go/nx-go/src/release/version-actions',
+          currentVersionResolver: 'git-tag',
+        },
+      });
+    });
+
+    it('should not configure library release versioning for applications', async () => {
+      mockedHasMainPackage.mockReturnValue(true);
+
+      const result = await createNodes[1](['apps/api/go.mod'], {}, context);
+
+      expect(result[0][1].projects?.['apps/api'].release).toBeUndefined();
     });
 
     it('should use custom target names from options', async () => {

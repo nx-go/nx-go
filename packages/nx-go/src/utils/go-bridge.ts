@@ -127,7 +127,7 @@ export const isGoWorkspace = (tree: Tree): boolean => tree.exists(GO_WORK_FILE);
  */
 export const parseGoList = (
   listType: 'import' | 'use',
-  content: string
+  content: string,
 ): string[] => {
   const patterns = REGEXS[listType];
   const paths: string[] = [];
@@ -148,6 +148,17 @@ export const parseGoList = (
 };
 
 /**
+ * Extracts the module path from go.mod content.
+ *
+ * @param content the contents of a go.mod file
+ * @returns the module path (e.g., "github.com/user/project"), or null if not found
+ */
+export const getGoModulePath = (content: string): string | null => {
+  const match = REGEXS.module.exec(content);
+  return match?.[1] ?? null;
+};
+
+/**
  * Detects the common Go module path prefix shared by other projects in the
  * workspace, based on the `module` directive of their existing go.mod files.
  *
@@ -157,7 +168,7 @@ export const parseGoList = (
  */
 export const detectModulePrefix = (
   tree: Tree,
-  projectRoot: string
+  projectRoot: string,
 ): string | undefined => {
   const prefixes = new Set<string>();
 
@@ -171,7 +182,8 @@ export const detectModulePrefix = (
       continue;
     }
 
-    const modulePath = REGEXS.module.exec(tree.read(filePath)!.toString())?.[1];
+    const moduleContent = tree.read(filePath)?.toString() ?? '';
+    const modulePath = getGoModulePath(moduleContent);
     if (!modulePath) {
       continue;
     }
@@ -199,7 +211,7 @@ export const detectModulePrefix = (
 export const createGoMod = (
   tree: Tree,
   name: string,
-  folder?: string
+  folder?: string,
 ): void => {
   const filePath = folder ? join(folder, GO_MOD_FILE) : GO_MOD_FILE;
   if (!tree.exists(filePath)) {
@@ -229,7 +241,7 @@ export const addGoWorkDependency = (tree: Tree, projectRoot: string): void => {
   const goWorkContent = tree.read(GO_WORK_FILE)!.toString();
   const exisitingModules = parseGoList('use', goWorkContent);
   const modules = [...new Set([...exisitingModules, `./${projectRoot}`])].sort(
-    (m1, m2) => m1.localeCompare(m2)
+    (m1, m2) => m1.localeCompare(m2),
   );
   if (modules.every((m) => exisitingModules.includes(m))) {
     return;

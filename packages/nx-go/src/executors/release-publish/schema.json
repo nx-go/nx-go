@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "version": 2,
+  "title": "Nx Release Publish for Go Projects",
+  "description": "DO NOT INVOKE DIRECTLY WITH `nx run`. Use `nx release` instead. Runs the project-specific Go release implementation.",
+  "type": "object",
+  "properties": {
+    "dryRun": {
+      "type": "boolean",
+      "description": "Whether to skip querying proxy.golang.org during an Nx Release publish run.",
+      "default": false
+    },
+    "nxReleaseVersionData": {
+      "type": "object",
+      "description": "Version data from the nx release version step. Injected by nx release automatically.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "currentVersion": {
+            "type": ["string", "null"]
+          },
+          "newVersion": {
+            "type": ["string", "null"]
+          }
+        }
+      }
+    }
+  },
+  "required": []
+}

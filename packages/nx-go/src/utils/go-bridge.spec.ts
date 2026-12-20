@@ -9,6 +9,7 @@ import {
   createGoWork,
   detectModulePrefix,
   getGoModules,
+  getGoModulePath,
   getGoShortVersion,
   getGoVersion,
   getGoVersionForNewMod,
@@ -22,7 +23,7 @@ jest.mock('child_process', () => ({
   execSync: jest
     .fn()
     .mockReturnValue(
-      Buffer.from('go version go1.21.1 windows/amd64\n', 'utf-8')
+      Buffer.from('go version go1.21.1 windows/amd64\n', 'utf-8'),
     ),
 }));
 
@@ -41,7 +42,7 @@ describe('Go bridge', () => {
         .spyOn(child_process, 'execSync')
         .mockImplementationOnce(() => null as unknown as string);
       expect(() => getGoVersion()).toThrow(
-        'Cannot retrieve current Go version'
+        'Cannot retrieve current Go version',
       );
     });
   });
@@ -56,7 +57,7 @@ describe('Go bridge', () => {
         .spyOn(child_process, 'execSync')
         .mockImplementationOnce(() => null as unknown as string);
       expect(() => getGoShortVersion()).toThrow(
-        'Cannot retrieve current Go version'
+        'Cannot retrieve current Go version',
       );
     });
   });
@@ -82,7 +83,7 @@ describe('Go bridge', () => {
         throw new Error('Command failed');
       });
       expect(() => getGoModules('/path/to/project', false)).toThrow(
-        'Command failed'
+        'Command failed',
       );
     });
   });
@@ -102,10 +103,10 @@ describe('Go bridge', () => {
         jest
           .spyOn(child_process, 'execSync')
           .mockReturnValueOnce(
-            Buffer.from(`go version go${version} windows/amd64`, 'utf-8')
+            Buffer.from(`go version go${version} windows/amd64`, 'utf-8'),
           );
         expect(supportsGoWorkspace()).toBe(expected);
-      }
+      },
     );
   });
 
@@ -121,13 +122,25 @@ describe('Go bridge', () => {
     });
   });
 
+  describe('Method: getGoModulePath', () => {
+    it('should return the module path from go.mod content', () => {
+      expect(
+        getGoModulePath('module github.com/example/my-lib\n\ngo 1.23\n'),
+      ).toBe('github.com/example/my-lib');
+    });
+
+    it('should return null when content has no module directive', () => {
+      expect(getGoModulePath('go 1.23\n')).toBeNull();
+    });
+  });
+
   describe('Method: getGoVersionForNewMod', () => {
     it('should return version from go.work if it exists', () => {
       jest.spyOn(tree, 'exists').mockReturnValue(true);
       jest
         .spyOn(tree, 'read')
         .mockReturnValue(
-          Buffer.from('go 1.23\n', 'utf-8') as unknown as string
+          Buffer.from('go 1.23\n', 'utf-8') as unknown as string,
         );
       expect(getGoVersionForNewMod(tree)).toBe('1.23');
     });
@@ -142,7 +155,7 @@ describe('Go bridge', () => {
       jest
         .spyOn(tree, 'read')
         .mockReturnValue(
-          Buffer.from('invalid\n', 'utf-8') as unknown as string
+          Buffer.from('invalid\n', 'utf-8') as unknown as string,
         );
       expect(getGoVersionForNewMod(tree)).toBe('1.21');
     });
@@ -198,7 +211,7 @@ describe('Go bridge', () => {
       addProjectConfiguration(tree, 'lib1', { root: 'libs/lib1' });
       tree.write(
         'libs/lib1/go.mod',
-        'module github.com/org/repo/libs/lib1\n\ngo 1.21\n'
+        'module github.com/org/repo/libs/lib1\n\ngo 1.21\n',
       );
       expect(detectModulePrefix(tree, 'libs/lib2')).toBe('github.com/org/repo');
     });
@@ -208,11 +221,11 @@ describe('Go bridge', () => {
       addProjectConfiguration(tree, 'app1', { root: 'apps/app1' });
       tree.write(
         'libs/lib1/go.mod',
-        'module github.com/org/repo/libs/lib1\n\ngo 1.21\n'
+        'module github.com/org/repo/libs/lib1\n\ngo 1.21\n',
       );
       tree.write(
         'apps/app1/go.mod',
-        'module github.com/org/repo/apps/app1\n\ngo 1.21\n'
+        'module github.com/org/repo/apps/app1\n\ngo 1.21\n',
       );
       expect(detectModulePrefix(tree, 'libs/lib2')).toBe('github.com/org/repo');
     });
@@ -222,11 +235,11 @@ describe('Go bridge', () => {
       addProjectConfiguration(tree, 'app1', { root: 'apps/app1' });
       tree.write(
         'libs/lib1/go.mod',
-        'module github.com/org/repo/libs/lib1\n\ngo 1.21\n'
+        'module github.com/org/repo/libs/lib1\n\ngo 1.21\n',
       );
       tree.write(
         'apps/app1/go.mod',
-        'module github.com/other/repo/apps/app1\n\ngo 1.21\n'
+        'module github.com/other/repo/apps/app1\n\ngo 1.21\n',
       );
       expect(detectModulePrefix(tree, 'libs/lib2')).toBeUndefined();
     });
@@ -237,7 +250,7 @@ describe('Go bridge', () => {
       tree.write('libs/lib1/go.mod', 'module some/unrelated/name\n\ngo 1.21\n');
       tree.write(
         'apps/app1/go.mod',
-        'module github.com/org/repo/apps/app1\n\ngo 1.21\n'
+        'module github.com/org/repo/apps/app1\n\ngo 1.21\n',
       );
       expect(detectModulePrefix(tree, 'libs/lib2')).toBe('github.com/org/repo');
     });
@@ -257,7 +270,7 @@ describe('Go bridge', () => {
       createGoMod(tree, 'moduleName', 'libs/data-access');
       expect(spyWrite).toHaveBeenCalledWith(
         join('libs/data-access', 'go.mod'),
-        'module moduleName\n\ngo 1.21\n'
+        'module moduleName\n\ngo 1.21\n',
       );
     });
 
@@ -273,13 +286,13 @@ describe('Go bridge', () => {
         return false;
       });
       spyRead.mockReturnValue(
-        Buffer.from('go 1.23\n', 'utf-8') as unknown as string
+        Buffer.from('go 1.23\n', 'utf-8') as unknown as string,
       );
 
       createGoMod(tree, 'moduleName', 'libs/data-access');
       expect(spyWrite).toHaveBeenCalledWith(
         join('libs/data-access', 'go.mod'),
-        'module moduleName\n\ngo 1.23\n'
+        'module moduleName\n\ngo 1.23\n',
       );
     });
 
@@ -312,7 +325,7 @@ describe('Go bridge', () => {
       jest
         .spyOn(tree, 'read')
         .mockReturnValueOnce(
-          Buffer.from(content, 'utf-8') as unknown as string
+          Buffer.from(content, 'utf-8') as unknown as string,
         );
 
     it('should add first dependency to empty go.work', () => {
@@ -321,7 +334,7 @@ describe('Go bridge', () => {
       addGoWorkDependency(tree, 'new-app');
       expect(spyWrite).toHaveBeenCalledWith(
         GO_WORK_FILE,
-        'go 1.21\n\nuse ./new-app\n'
+        'go 1.21\n\nuse ./new-app\n',
       );
     });
 
@@ -331,7 +344,7 @@ describe('Go bridge', () => {
       addGoWorkDependency(tree, 'new-app');
       expect(spyWrite).toHaveBeenCalledWith(
         GO_WORK_FILE,
-        'go 1.21\n\nuse (\n\t./app1\n\t./new-app\n)\n'
+        'go 1.21\n\nuse (\n\t./app1\n\t./new-app\n)\n',
       );
     });
 
@@ -341,19 +354,19 @@ describe('Go bridge', () => {
       addGoWorkDependency(tree, 'new-app');
       expect(spyWrite).toHaveBeenCalledWith(
         GO_WORK_FILE,
-        'go 1.21\n\nuse (\n\t./app1\n\t./app2\n\t./new-app\n)\n'
+        'go 1.21\n\nuse (\n\t./app1\n\t./app2\n\t./new-app\n)\n',
       );
     });
 
     it('should consolidate multiple use blocks into one sorted block', () => {
       setNextGoWorkContent(
-        'go 1.21\n\nuse ./apps/api\n\nuse (\n\t./apps/cli\n\t./libs/geometry\n\t./libs/logger\n\t./libs/math\n)\n'
+        'go 1.21\n\nuse ./apps/api\n\nuse (\n\t./apps/cli\n\t./libs/geometry\n\t./libs/logger\n\t./libs/math\n)\n',
       );
       const spyWrite = jest.spyOn(tree, 'write');
       addGoWorkDependency(tree, 'new-app');
       expect(spyWrite).toHaveBeenCalledWith(
         GO_WORK_FILE,
-        'go 1.21\n\nuse (\n\t./apps/api\n\t./apps/cli\n\t./libs/geometry\n\t./libs/logger\n\t./libs/math\n\t./new-app\n)\n'
+        'go 1.21\n\nuse (\n\t./apps/api\n\t./apps/cli\n\t./libs/geometry\n\t./libs/logger\n\t./libs/math\n\t./new-app\n)\n',
       );
     });
 

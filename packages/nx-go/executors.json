@@ -34,6 +34,11 @@
       "implementation": "./src/executors/test/executor",
       "schema": "./src/executors/test/schema.json",
       "description": "Test a Go program"
+    },
+    "release-publish": {
+      "implementation": "./src/executors/release-publish/executor",
+      "schema": "./src/executors/release-publish/schema.json",
+      "description": "Publish a released Go project"
     }
   }
 }

@@ -33,7 +33,7 @@ export const resolveWorkingDirectory = (context: ExecutorContext): string =>
  */
 export const executeCommand = async (
   parameters: string[],
-  options: RunGoOptions
+  options: RunGoOptions,
 ): Promise<{ success: boolean }> => {
   try {
     const { executable = 'go', cwd, env = {} } = options;
@@ -43,7 +43,7 @@ export const executeCommand = async (
 
     execSync(command, {
       cwd,
-      env: Object.assign(process.env, env),
+      env: { ...process.env, ...env },
       stdio: [0, 1, 2],
     });
 
@@ -71,5 +71,5 @@ export const buildFlagIfEnabled = (flag: string, enabled = false): string[] =>
  */
 export const buildStringFlagIfValid = (
   flag: string,
-  value?: string
+  value?: string,
 ): string[] => (value ? [`${flag}=${value}`] : []);

@@ -138,10 +138,25 @@ describe('generateTargets', () => {
     expect(result[target].inputs).toEqual(expect.arrayOf(expect.any(String)));
   });
 
+  it('should add the Nx release publish target for libraries', () => {
+    const result = generateTargets(mockOptions, false);
+
+    expect(result['nx-release-publish']).toEqual({
+      executor: `${NX_PLUGIN_NAME}:release-publish`,
+      metadata: expect.anything(),
+    } as TargetConfiguration);
+  });
+
   it('should not include build and serve targets when isApplication is false', () => {
     const result = generateTargets(mockOptions, false);
 
     expect(result['build']).toBeUndefined();
     expect(result['serve']).toBeUndefined();
+  });
+
+  it('should not add the release publish target to applications', () => {
+    const result = generateTargets(mockOptions, true);
+
+    expect(result['nx-release-publish']).toBeUndefined();
   });
 });
